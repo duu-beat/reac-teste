@@ -1,102 +1,115 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import axios from 'axios'
 import GameCard from '../components/GameCard'
-import { gamesDb } from '../data/gamesDb'
-import { FaSearch } from 'react-icons/fa'
+import SkeletonCard from '../components/ui/SkeletonCard' // Import do Skeleton
+import { FaSearch, FaChevronDown, FaSortAmountDown } from 'react-icons/fa'
+import Button from '../components/ui/Button'
 
 export default function Catalog() {
-  // Criando os estados para guardar o que o usuário digita e clica
   const [busca, setBusca] = useState('')
-  const [categoriaAtiva, setCategoriaAtiva] = useState('Todos')
+  const [jogos, setJogos] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [page, setPage] = useState(1)
+  const [ordem, setOrdem] = useState('-rating')
+  
+  const API_KEY = import.meta.env.VITE_RAWG_API_KEY
 
-  // Lista de categorias únicas baseadas no banco de dados (simplificado)
-  const categorias = ['Todos', 'Ação', 'Esportes', 'RPG']
+  const fetchGames = async (reset = false) => {
+    setLoading(true)
+    try {
+      const currentPage = reset ? 1 : page
+      const endpoint = busca.length > 2 
+        ? `https://api.rawg.io/api/games?key=${API_KEY}&search=${busca}&page=${currentPage}&page_size=12&ordering=${ordem}`
+        : `https://api.rawg.io/api/games?key=${API_KEY}&page=${currentPage}&page_size=12&ordering=${ordem}`
+      
+      const response = await axios.get(endpoint)
+      
+      if (reset) {
+        setJogos(response.data.results)
+      } else {
+        setJogos(prev => [...prev, ...response.data.results])
+      }
+    } catch (err) {
+      console.error("Erro na API:", err)
+    } finally {
+      setLoading(false)
+    }
+  }
 
-  // Lógica de filtragem: verifica a busca por texto E a categoria escolhida
-  const jogosFiltrados = gamesDb.filter(jogo => {
-    const textoBate = jogo.title.toLowerCase().includes(busca.toLowerCase())
-    const categoriaBate = categoriaAtiva === 'Todos' || jogo.genre.includes(categoriaAtiva)
-    
-    return textoBate && categoriaBate
-  })
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setPage(1)
+      fetchGames(true)
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [busca, ordem])
+
+  useEffect(() => {
+    if (page > 1) fetchGames()
+  }, [page])
 
   return (
-    <div>
-      <h2 style={{ fontSize: '2.5rem', marginBottom: '10px' }}>Catálogo Completo</h2>
-      <p style={{ color: '#aaa', marginBottom: '30px' }}>Navegue por todos os títulos disponíveis na nossa base de dados.</p>
-      
-      {/* Área de Pesquisa e Filtros */}
-      <div style={{ 
-        display: 'flex', 
-        flexDirection: 'column', 
-        gap: '20px', 
-        marginBottom: '40px',
-        background: '#1a1a1a',
-        padding: '20px',
-        borderRadius: '12px',
-        border: '1px solid #333'
-      }}>
-        
-        {/* Barra de Pesquisa */}
-        <div style={{ display: 'flex', alignItems: 'center', background: '#000', borderRadius: '8px', padding: '10px 15px', border: '1px solid #444' }}>
-          <FaSearch style={{ color: '#aaa', marginRight: '10px' }} />
-          <input 
-            type="text" 
-            placeholder="Buscar jogo pelo título..." 
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            style={{ 
-              background: 'transparent', 
-              border: 'none', 
-              color: '#fff', 
-              width: '100%', 
-              fontSize: '1rem',
-              outline: 'none'
-            }}
-          />
-        </div>
-
-        {/* Botões de Categoria */}
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          {categorias.map(categoria => (
-            <button 
-              key={categoria}
-              onClick={() => setCategoriaAtiva(categoria)}
-              style={{
-                padding: '8px 16px',
-                borderRadius: '20px',
-                border: categoriaAtiva === categoria ? 'none' : '1px solid #444',
-                background: categoriaAtiva === categoria ? '#e50914' : 'transparent',
-                color: '#fff',
-                cursor: 'pointer',
-                fontWeight: 'bold',
-                transition: 'all 0.3s'
-              }}
-            >
-              {categoria}
-            </button>
-          ))}
-        </div>
-
-      </div>
-      
-      {/* Grid de Jogos (Mostrando apenas os filtrados) */}
-      {jogosFiltrados.length > 0 ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '20px' }}>
-          {jogosFiltrados.map(game => (
-            <GameCard 
-              key={game.id}
-              id={game.id}
-              title={game.title}
-              genre={game.genre}
-              coverImage={game.coverImage}
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+      <header style={{ marginBottom: '40px' }}>
+        <h2 style={{ fontSize: '2.5rem' }}>Catálogo Mundial</h2>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '15px', marginTop: '25px' }}>
+          
+          <div style={{ flex: 1, minWidth: '300px', position: 'relative' }}>
+            <FaSearch style={{ position: 'absolute', left: '15px', top: '15px', color: '#e50914' }} />
+            <input 
+              type="text" placeholder="Pesquisar jogos..." 
+              value={busca} onChange={(e) => setBusca(e.target.value)}
+              style={{ width: '100%', padding: '15px 15px 15px 45px', background: '#1a1a1a', border: '1px solid #333', borderRadius: '8px', color: '#fff' }}
             />
-          ))}
+          </div>
+
+          <div style={{ position: 'relative' }}>
+            <select 
+              value={ordem} onChange={(e) => setOrdem(e.target.value)}
+              style={{ padding: '15px 40px 15px 20px', background: '#1a1a1a', border: '1px solid #333', borderRadius: '8px', color: '#fff', appearance: 'none', cursor: 'pointer' }}
+            >
+              <option value="-rating">Melhores Avaliados</option>
+              <option value="-released">Mais Recentes</option>
+              <option value="name">Nome (A-Z)</option>
+            </select>
+            <FaSortAmountDown style={{ position: 'absolute', right: '15px', top: '15px', color: '#aaa', pointerEvents: 'none' }} />
+          </div>
         </div>
-      ) : (
-        <div style={{ textAlign: 'center', padding: '50px', background: '#1a1a1a', borderRadius: '12px' }}>
-          <h3 style={{ color: '#aaa' }}>Nenhum jogo encontrado com esses filtros.</h3>
-        </div>
-      )}
-    </div>
+      </header>
+
+      {/* Grid Responsivo com Condicional de Skeleton */}
+      <div className="responsive-grid">
+        <AnimatePresence>
+          {loading && jogos.length === 0 ? (
+            // Mostra 8 Skeletons no carregamento inicial ou nova busca
+            Array.from({ length: 8 }).map((_, i) => <SkeletonCard key={`skel-${i}`} />)
+          ) : (
+            jogos.map(game => (
+              <motion.div key={`${game.id}-${game.slug}`} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                <GameCard 
+                  id={game.id}
+                  title={game.name}
+                  genre={game.genres?.[0]?.name}
+                  coverImage={game.background_image}
+                  requirements={{ ram: "8 GB" }} 
+                />
+              </motion.div>
+            ))
+          )}
+        </AnimatePresence>
+      </div>
+
+      <div style={{ textAlign: 'center', marginTop: '50px' }}>
+        <Button 
+          onClick={() => setPage(p => p + 1)} 
+          disabled={loading}
+          variant="ghost"
+          style={{ padding: '15px 50px' }}
+        >
+          {loading ? 'A carregar...' : 'Ver mais jogos'} <FaChevronDown />
+        </Button>
+      </div>
+    </motion.div>
   )
 }
