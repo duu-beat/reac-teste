@@ -6,8 +6,6 @@ export function GameProvider({ children }) {
   const [favorites, setFavorites] = useState([]);
   const [myPc, setMyPc] = useState({ ram: 8, gpu: 'GTX 1660' });
   const [modal, setModal] = useState({ isOpen: false, message: '', type: 'info' });
-  
-  // Novo estado para Recentemente Vistos
   const [recentlyViewed, setRecentlyViewed] = useState([]);
 
   useEffect(() => {
@@ -26,20 +24,29 @@ export function GameProvider({ children }) {
   const addToRecent = (id) => {
     setRecentlyViewed((prev) => {
       const filtered = prev.filter(gameId => gameId !== id);
-      const newList = [id, ...filtered].slice(0, 4); // Guarda apenas os últimos 4
+      const newList = [id, ...filtered].slice(0, 4);
       localStorage.setItem('recentementeVistos', JSON.stringify(newList));
       return newList;
     });
   };
 
-  const toggleFavorite = (id, title) => {
+  // Agora recebe o objeto completo do jogo
+  const toggleFavorite = (game) => {
     let newList = [...favorites];
-    if (newList.includes(id)) {
-      newList = newList.filter(favId => favId !== id);
-      showModal(`${title} removido da sua lista.`, 'info');
+    const exists = newList.find(fav => fav.id === game.id);
+
+    if (exists) {
+      newList = newList.filter(fav => fav.id !== game.id);
+      showModal(`${game.title} removido da tua lista.`, 'info');
     } else {
-      newList.push(id);
-      showModal(`${title} adicionado com sucesso!`, 'success');
+      // Guarda apenas o essencial para não pesar no localStorage
+      newList.push({ 
+        id: game.id, 
+        title: game.title, 
+        coverImage: game.coverImage,
+        genre: game.genre 
+      });
+      showModal(`${game.title} adicionado com sucesso!`, 'success');
     }
     setFavorites(newList);
     localStorage.setItem('minhaListaDeGames', JSON.stringify(newList));

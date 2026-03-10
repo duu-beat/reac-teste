@@ -1,53 +1,31 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import axios from 'axios'
 import GameCard from '../components/GameCard'
-import SkeletonCard from '../components/ui/SkeletonCard' // Import do Skeleton
-import { FaSearch, FaChevronDown, FaSortAmountDown } from 'react-icons/fa'
+import SkeletonCard from '../components/ui/SkeletonCard'
 import Button from '../components/ui/Button'
+import { FaSearch, FaChevronDown, FaSortAmountDown, FaExclamationTriangle } from 'react-icons/fa'
+import { useGames } from '../hooks/useGames'
+import { useDebounce } from '../hooks/useDebounce'
 
 export default function Catalog() {
   const [busca, setBusca] = useState('')
-  const [jogos, setJogos] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [page, setPage] = useState(1)
   const [ordem, setOrdem] = useState('-rating')
   
-  const API_KEY = import.meta.env.VITE_RAWG_API_KEY
+  // O debounce aguarda 600ms após o utilizador parar de escrever
+  const buscaDebounced = useDebounce(busca, 600)
+  
+  // Utilizamos o React Query
+  const { 
+    data, 
+    isLoading, 
+    isError, 
+    fetchNextPage, 
+    hasNextPage, 
+    isFetchingNextPage 
+  } = useGames(buscaDebounced, ordem)
 
-  const fetchGames = async (reset = false) => {
-    setLoading(true)
-    try {
-      const currentPage = reset ? 1 : page
-      const endpoint = busca.length > 2 
-        ? `https://api.rawg.io/api/games?key=${API_KEY}&search=${busca}&page=${currentPage}&page_size=12&ordering=${ordem}`
-        : `https://api.rawg.io/api/games?key=${API_KEY}&page=${currentPage}&page_size=12&ordering=${ordem}`
-      
-      const response = await axios.get(endpoint)
-      
-      if (reset) {
-        setJogos(response.data.results)
-      } else {
-        setJogos(prev => [...prev, ...response.data.results])
-      }
-    } catch (err) {
-      console.error("Erro na API:", err)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setPage(1)
-      fetchGames(true)
-    }, 500)
-    return () => clearTimeout(timer)
-  }, [busca, ordem])
-
-  useEffect(() => {
-    if (page > 1) fetchGames()
-  }, [page])
+  // O React Query divide os dados em páginas (pages), precisamos de juntá-los num único array
+  const jogos = data ? data.pages.flatMap(page => page.results) : []
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -78,12 +56,16 @@ export default function Catalog() {
         </div>
       </header>
 
-      {/* Grid Responsivo com Condicional de Skeleton */}
+      {isError && (
+        <div style={{ background: 'rgba(229, 9, 20, 0.1)', padding: '20px', borderRadius: '8px', border: '1px solid #e50914', color: '#ff4444', display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '30px' }}>
+          <FaExclamationTriangle size={24} /> Ocorreu um erro ao carregar o catálogo.
+        </div>
+      )}
+
       <div className="responsive-grid">
         <AnimatePresence>
-          {loading && jogos.length === 0 ? (
-            // Mostra 8 Skeletons no carregamento inicial ou nova busca
-            Array.from({ length: 8 }).map((_, i) => <SkeletonCard key={`skel-${i}`} />)
+          {isLoading ? (
+            Array.from({ length: 12 }).map((_, i) => <SkeletonCard key={`skel-${i}`} />)
           ) : (
             jogos.map(game => (
               <motion.div key={`${game.id}-${game.slug}`} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -100,16 +82,18 @@ export default function Catalog() {
         </AnimatePresence>
       </div>
 
-      <div style={{ textAlign: 'center', marginTop: '50px' }}>
-        <Button 
-          onClick={() => setPage(p => p + 1)} 
-          disabled={loading}
-          variant="ghost"
-          style={{ padding: '15px 50px' }}
-        >
-          {loading ? 'A carregar...' : 'Ver mais jogos'} <FaChevronDown />
-        </Button>
-      </div>
+      {hasNextPage && !isError && (
+        <div style={{ textAlign: 'center', marginTop: '50px' }}>
+          <Button 
+            onClick={() => fetchNextPage()} 
+            disabled={isFetchingNextPage}
+            variant="ghost"
+            style={{ padding: '15px 50px' }}
+          >
+            {isFetchingNextPage ? 'A carregar mais...' : 'Ver mais jogos'} <FaChevronDown />
+          </Button>
+        </div>
+      )}
     </motion.div>
   )
 }

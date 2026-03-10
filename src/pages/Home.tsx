@@ -4,20 +4,27 @@ import { Link } from 'react-router-dom'
 import axios from 'axios'
 import { GameContext } from '../context/GameContext'
 import GameCard from '../components/GameCard'
-import SkeletonCard from '../components/ui/SkeletonCard' // Import do Skeleton
+import SkeletonCard from '../components/ui/SkeletonCard'
 import { gamesDb } from '../data/gamesDb'
+import { Game } from '../types/game' // Importamos o tipo!
+
+// Definimos o formato da resposta da API da RAWG
+interface RawgResponse {
+  results: Game[];
+}
 
 export default function Home() {
-  const [trending, setTrending] = useState([])
-  const [featured, setFeatured] = useState(null)
-  const { recentlyViewed } = useContext(GameContext)
+  // O TypeScript agora sabe que isto é uma lista de Jogos
+  const [trending, setTrending] = useState<Game[]>([])
+  const [featured, setFeatured] = useState<Game | null>(null)
   
+  const { recentlyViewed } = useContext(GameContext)
   const API_KEY = import.meta.env.VITE_RAWG_API_KEY
 
   useEffect(() => {
     const fetchHomeData = async () => {
       try {
-        const res = await axios.get(`https://api.rawg.io/api/games?key=${API_KEY}&ordering=-relevance&page_size=10`)
+        const res = await axios.get<RawgResponse>(`https://api.rawg.io/api/games?key=${API_KEY}&ordering=-relevance&page_size=10`)
         setTrending(res.data.results)
         setFeatured(res.data.results[0])
       } catch (err) {
@@ -28,18 +35,16 @@ export default function Home() {
   }, [API_KEY])
 
   const recentGames = recentlyViewed
-    .map(id => {
+    .map((id: number | string) => {
       return gamesDb.find(g => g.id === id) || trending.find(g => g.id === id)
     })
-    .filter(Boolean)
+    .filter(Boolean) as Game[] // Garantimos ao TS que não há valores nulos aqui
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ display: 'flex', flexDirection: 'column', gap: '50px' }}>
       
-      {/* Banner de Destaque */}
       {!featured ? (
-        // Skeleton simples para o Banner
-        <div style={{ width: '100%', height: '500px', background: '#1a1a1a', borderRadius: '20px', animate: 'pulse' }} />
+        <div style={{ width: '100%', height: '500px', background: '#1a1a1a', borderRadius: '20px' }} />
       ) : (
         <motion.div 
           whileHover={{ scale: 1.01 }}
@@ -63,34 +68,14 @@ export default function Home() {
         </motion.div>
       )}
 
-      {/* Continuar a Ver */}
-      {recentGames.length > 0 && (
-        <section>
-          <h2 style={{ marginBottom: '25px', borderLeft: '5px solid #fff', paddingLeft: '15px' }}>Continuar a Ver</h2>
-          <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-            {recentGames.map(game => (
-              <GameCard 
-                key={`recent-${game.id}`} 
-                id={game.id} 
-                title={game.name || game.title} 
-                coverImage={game.background_image || game.coverImage} 
-                genre={game.genres?.[0]?.name || game.genre}
-                requirements={{ ram: "8 GB" }}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Em Alta (API) com Skeletons */}
+      {/* Em Alta */}
       <section>
         <h2 style={{ marginBottom: '25px', borderLeft: '5px solid #e50914', paddingLeft: '15px' }}>Em Alta no Mundo</h2>
         <div className="responsive-grid">
           {trending.length === 0 ? (
-            // Mostra 4 Skeletons enquanto carrega os dados da API
             Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={`trend-skel-${i}`} />)
           ) : (
-            trending.slice(1, 9).map(game => (
+            trending.slice(1, 9).map((game) => (
               <GameCard 
                 key={game.id} 
                 id={game.id} 
